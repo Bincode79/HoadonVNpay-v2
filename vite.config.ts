@@ -7,13 +7,12 @@ export default defineConfig(() => {
   const plugins = [react()];
 
   return {
-    base: './',
+    base: "/",
     server: {
-      host: "::",
-      port: 8080,
-      hmr: {
-        overlay: false,
-      },
+      host: "0.0.0.0",
+      port: 3000,
+      allowedHosts: true as const,
+      hmr: false,
     },
     plugins,
     assetsInclude: ["**/*.PNG", "**/*.png", "**/*.jpg", "**/*.jpeg", "**/*.gif", "**/*.svg"],
