@@ -6,40 +6,44 @@ interface Props {
 
 interface State {
   hasError: boolean;
-  error: Error | null;
+  errorMessage: string;
 }
 
 export class ErrorBoundary extends React.Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, errorMessage: "" };
   }
 
   static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
-  }
-
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error("ErrorBoundary caught:", error, errorInfo);
+    return {
+      hasError: true,
+      errorMessage: error instanceof Error ? error.message : "Lỗi không xác định",
+    };
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#F5F6FA] p-8">
-          <div className="max-w-md text-center">
-            <h1 className="mb-4 text-2xl font-bold text-[#1a3a6b]">Đã xảy ra lỗi</h1>
-            <p className="mb-6 text-sm text-[#5A6A7A]">
-              Ứng dụng gặp sự cố. Vui lòng thử lại sau.
+        <div className="flex min-h-screen items-center justify-center bg-[#F4F6F9] p-6 dark:bg-gray-950">
+          <div className="w-full max-w-md rounded-xl border border-[#CBD7E4] bg-white p-6 text-center shadow-sm dark:border-gray-800 dark:bg-gray-900">
+            <h1 className="text-lg font-bold text-[#0F172A] dark:text-gray-100">
+              Đã xảy ra sự cố hiển thị
+            </h1>
+            <p className="mt-2 text-xs leading-relaxed text-[#475569] dark:text-gray-400">
+              Hệ thống gặp lỗi tạm thời khi xử lý giao diện. Dữ liệu biểu mẫu đã được lưu nháp tự động trên trình duyệt.
             </p>
-            <pre className="mb-6 max-h-32 overflow-auto rounded-lg bg-[#F8FAFC] p-4 text-left text-xs text-[#7A8A9A]">
-              {this.state.error?.message}
-            </pre>
+            {this.state.errorMessage && (
+              <pre className="mt-4 max-h-28 overflow-auto rounded-lg border border-[#E3EAF2] bg-[#F7F9FC] p-3 text-left font-mono text-[11px] text-[#475569] dark:border-gray-800 dark:bg-gray-800 dark:text-gray-300">
+                {this.state.errorMessage}
+              </pre>
+            )}
             <button
+              type="button"
               onClick={() => window.location.reload()}
-              className="rounded-md bg-[#1a3a6b] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#163258] transition-all"
+              className="mt-5 inline-flex h-10 items-center justify-center rounded-lg bg-[#002855] px-5 text-xs font-semibold text-white transition-colors hover:bg-[#004B87] dark:bg-blue-700 dark:hover:bg-blue-600"
             >
-              Tải lại trang
+              Tải lại ứng dụng
             </button>
           </div>
         </div>

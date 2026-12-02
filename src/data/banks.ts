@@ -80,6 +80,4 @@ export const BANKS: Bank[] = [
   { code: "970421", name: "VRB", fullName: "Ngân hàng Liên doanh Việt - Nga", logo: getLogoUrl("970421") },
   { code: "971005", name: "VTLMONEY", fullName: "Viettel Money", logo: getLogoUrl("971005") },
   { code: "970457", name: "WVN", fullName: "Ngân hàng TNHH MTV Woori Việt Nam", logo: getLogoUrl("970457") },
-  { code: "momo", name: "MoMo", fullName: "Ví điện tử MoMo", logo: getLogoUrl("momo") },
-  { code: "viettelmoney", name: "Viettel Money", fullName: "Viettel Money - Tài khoản tiền di động", logo: getLogoUrl("viettelmoney") },
 ];

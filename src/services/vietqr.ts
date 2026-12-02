@@ -1,4 +1,10 @@
-import { toast } from "sonner";
+import { parseVndAmount } from "@/lib/currency";
+import { normalizeTransferMessage } from "@/lib/invoice-types";
+import {
+  buildVietQrPayload,
+  sanitizeVietQrAccountName,
+  verifyVietQrCrc,
+} from "@/lib/vietqr-builder";
 
 export interface VietQRRequest {
   accountNo: string;
@@ -22,35 +28,32 @@ export interface VietQRResponse {
 
 const API_BASE_URL = "https://api.vietqr.io/v2/generate";
 
-const CLIENT_ID = import.meta.env.VITE_VIETQR_CLIENT_ID as string | undefined;
-const API_KEY = import.meta.env.VITE_VIETQR_API_KEY as string | undefined;
-
 export async function generateVietQR(request: VietQRRequest): Promise<VietQRResponse> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+
   try {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-    };
-
-    if (CLIENT_ID && API_KEY) {
-      headers["x-client-id"] = CLIENT_ID;
-      headers["x-api-key"] = API_KEY;
-    }
-
     const response = await fetch(API_BASE_URL, {
       method: "POST",
-      headers,
+      headers: {
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify(request),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
+      throw new Error(`VietQR service responded with HTTP ${response.status}`);
     }
 
     const data: VietQRResponse = await response.json();
+    if (data.code === "00" && data.data?.qrCode && !verifyVietQrCrc(data.data.qrCode)) {
+      throw new Error("VietQR payload failed CRC-16 integrity verification");
+    }
+
     return data;
-  } catch (error) {
-    console.error("Error generating VietQR:", error);
-    throw error;
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 }
 
@@ -61,20 +64,20 @@ export function createVietQRRequest(
   amount?: string,
   message?: string
 ): VietQRRequest {
-  // QR không có số tiền cố định và nội dung
-  // Người scan tự nhập số tiền và nội dung trên app ngân hàng
+  const amountNum = parseVndAmount(amount);
+  const cleanAddInfo = message ? normalizeTransferMessage(message) : "";
+
   return {
-    accountNo: accountNumber,
-    accountName: accountName.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
-    acqId: bankCode,
-    amount: "",
-    addInfo: "",
+    accountNo: accountNumber.trim(),
+    accountName: sanitizeVietQrAccountName(accountName || ""),
+    acqId: bankCode.trim(),
+    amount: amountNum > 0 ? String(amountNum) : "",
+    addInfo: cleanAddInfo,
     format: "text",
     template: "compact",
   };
 }
 
-// Hàm tạo URL hình ảnh QR từ Quicklink VietQR
 export function getVietQRImageUrl(
   bankCode: string,
   accountNumber: string,
@@ -83,36 +86,75 @@ export function getVietQRImageUrl(
   message?: string,
   template: string = "compact"
 ): string {
-  const bank = bankCode;
-  const acc = accountNumber;
-  // QR không có số tiền cố định và nội dung
-  // Người scan tự nhập số tiền và nội dung trên app ngân hàng
-  return `https://img.vietqr.io/image/${bank}-${acc}-${template}.jpg`;
+  const bank = encodeURIComponent(bankCode.trim());
+  const acc = encodeURIComponent(accountNumber.trim());
+  const params = new URLSearchParams();
+
+  const amountNum = parseVndAmount(amount);
+  if (amountNum > 0) params.set("amount", String(amountNum));
+
+  const cleanInfo = message ? normalizeTransferMessage(message) : "";
+  if (cleanInfo) params.set("addInfo", cleanInfo);
+
+  const cleanName = sanitizeVietQrAccountName(accountName || "");
+  if (cleanName) params.set("accountName", cleanName);
+
+  const query = params.toString();
+  return `https://img.vietqr.io/image/${bank}-${acc}-${encodeURIComponent(template)}.jpg${query ? `?${query}` : ""}`;
 }
 
-export async function generateVietQRWithFallback(
-  bankCode: string,
-  accountNumber: string,
-  accountName: string,
-  amount?: string,
-  message?: string
-): Promise<string> {
-  const request = createVietQRRequest(bankCode, accountNumber, accountName, amount, message);
+export interface ResolvedVietQrResult {
+  qrCode: string;
+  source: "emv-local" | "vietqr-api";
+}
 
-  try {
-    const response = await generateVietQR(request);
+/**
+ * Resolves a verified EMVCo/NAPAS VietQR payload with exact amount & transfer reference.
+ * Uses canonical local EMVCo/CRC-16 builder directly when valid and optionally reconciles with VietQR API.
+ */
+export async function resolveVerifiedVietQr(params: {
+  bankCode: string;
+  accountNumber: string;
+  accountName?: string;
+  amount?: string | number;
+  message?: string;
+  preferRemoteApi?: boolean;
+}): Promise<ResolvedVietQrResult> {
+  const localBuild = buildVietQrPayload({
+    bankCode: params.bankCode,
+    accountNumber: params.accountNumber,
+    accountName: params.accountName,
+    amount: params.amount,
+    message: params.message,
+  });
 
-    if (response.code === "00" && response.data?.qrCode) {
-      return response.data.qrCode;
-    }
-
-    if (response.desc) {
-      toast.warning(response.desc);
-    }
-
-    throw new Error(response.desc || "Failed to generate QR");
-  } catch (error) {
-    console.error("VietQR API failed, using local fallback:", error);
-    throw error;
+  if (!localBuild.valid) {
+    throw new Error(localBuild.errors[0] || "Dữ liệu VietQR không hợp lệ");
   }
+
+  if (params.preferRemoteApi) {
+    try {
+      const request = createVietQRRequest(
+        params.bankCode,
+        params.accountNumber,
+        params.accountName || "",
+        localBuild.amountNumber > 0 ? String(localBuild.amountNumber) : "",
+        localBuild.normalizedMessage
+      );
+      const response = await generateVietQR(request);
+      if (response.code === "00" && response.data?.qrCode && verifyVietQrCrc(response.data.qrCode)) {
+        return {
+          qrCode: response.data.qrCode,
+          source: "vietqr-api",
+        };
+      }
+    } catch {
+      // Fall through to verified local EMVCo payload
+    }
+  }
+
+  return {
+    qrCode: localBuild.payload,
+    source: "emv-local",
+  };
 }

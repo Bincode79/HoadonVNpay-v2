@@ -1,5 +1,5 @@
 {
   "name": "Tạo hóa đơn thanh toán Vnpay",
   "description": "Tạo hóa đơn thanh toán VNPAY - Tạo mã QR chuyển khoản ngân hàng nhanh chóng, an toàn và miễn phí.",
-  "requestFramePermissions": []
+  "requestFramePermissions": ["camera"]
 }

@@ -1,3 +1,5 @@
+import { formatVndInput } from "./currency";
+
 export const ACCENT_MAP: Readonly<Record<string, string>> = {
   'à': 'a', 'á': 'a', 'ả': 'a', 'ã': 'a', 'ạ': 'a',
   'ă': 'a', 'ằ': 'a', 'ắ': 'a', 'ẳ': 'a', 'ẵ': 'a', 'ặ': 'a',
@@ -37,10 +39,7 @@ export const toUpperCaseNoAccent = (str: string): string => {
 
 export const formatAmount = (value: string): string => value.replace(/\D/g, "");
 
-export const displayAmount = (value: string): string => {
-  if (!value) return "";
-  return Number(value).toLocaleString("vi-VN");
-};
+export const displayAmount = (value: string): string => formatVndInput(value);
 
 export const generateBookingCode = (): string => {
   const prefix = "CAAV";
